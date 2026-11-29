@@ -4284,3 +4284,9 @@ body:has(.photo-lightbox[open]) .whatsapp-float { display: none; }
 .service-pitch{font-weight:600;color:var(--black);line-height:1.45;margin:0}
 @media (min-width: 900px) and (max-height: 640px) { .diagnostic-detail .service-pitch { display: none; } }
 .service-conditions[hidden]{display:none !important}
+/* Tienda online: outlined pill in the header (desktop nav and phone bar); WhatsApp stays the blue button. */
+.desktop .navlink.nav-tienda { color: #fff; border: 1px solid rgba(255,255,255,.38); border-radius: 999px; padding: 8px 14px; white-space: nowrap; }
+.desktop .navlink.nav-tienda:hover { border-color: #fff; }
+.tienda-pill { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; margin-left: auto; margin-right: 10px; border: 1px solid rgba(255,255,255,.38); border-radius: 999px; color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .02em; text-decoration: none; white-space: nowrap; }
+.tienda-pill:hover { border-color: #fff; }
+.site-header .tienda-pill, .site-header .tienda-pill:hover { color: #fff; }

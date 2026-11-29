@@ -298,3 +298,15 @@ h2.disp,h1.disp{text-wrap:balance}
 .prose .others a{color:var(--blue);font-weight:700}
 .cta-act{display:flex;flex-wrap:wrap;gap:12px}
 .page-cambio-de-bateria .hero-photo.product img{transform:scale(1.02)}
+/* Tienda online: outlined pill in the header; on phones it sits next to the menu button. */
+.nav a.nav-tienda{border:1px solid rgba(255,255,255,.38);border-radius:999px;padding:8px 14px;white-space:nowrap}
+.nav a.nav-tienda:hover{border-color:#fff;color:#fff}
+.tienda-pill{display:none}
+@media (max-width:899px){
+  .tienda-pill{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;margin-left:auto;border:1px solid rgba(255,255,255,.38);border-radius:999px;color:#fff;font-size:13px;font-weight:700;letter-spacing:.02em;text-decoration:none;white-space:nowrap}
+  .hdr{gap:10px}
+}
+/* Phones: the WhatsApp button is docked in the header between the menu and this pill; leave it room. */
+@media (max-width:560px){.tienda-pill{margin-right:54px}}
+@media (max-width:389px){.tienda-pill{padding:0 12px}.tienda-pill-txt{display:none}}
+@media (max-width:899px){.tienda-pill{gap:6px}}

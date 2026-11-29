@@ -63,4 +63,14 @@
       }
     } catch (err) {}
   }, true);
+
+  // Toque en «🛒 Tienda» / «Tienda online» = evento «clic_tienda» (no es conversión: no cambia lo que optimizan los anuncios).
+  var lastShop = 0;
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest && e.target.closest('a[data-tienda]'); if (!a) return;
+    var now = Date.now(); if (now - lastShop < 2000) return; lastShop = now;
+    var where = a.getAttribute('data-tienda') || 'boton';
+    try { if (window.gtag) window.gtag('event', 'clic_tienda', { ubicacion: where, pagina: location.pathname, transport_type: 'beacon' }); } catch (err) {}
+    try { startPixel(); if (window.fbq) window.fbq('trackCustom', 'clic_tienda', { ubicacion: where, pagina: location.pathname }); } catch (err) {}
+  }, true);
 })();
