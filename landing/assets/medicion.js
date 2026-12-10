@@ -10,17 +10,19 @@
 
   var WA = /^(https?:\/\/)?(wa\.me|api\.whatsapp\.com|web\.whatsapp\.com)\b|^whatsapp:/i;
 
-  // Píxel de Meta (código base oficial, sin cambios de comportamiento).
-  if (META_PIXEL) {
-    !function (f, b, e, v, n, t, s) {
-      if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
-      if (!f._fbq) f._fbq = n; n.push = n; n.loaded = !0; n.version = '2.0'; n.queue = [];
-      t = b.createElement(e); t.async = !0; t.src = v; s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s);
-    }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
+  // Colas livianas desde el inicio para no perder ningún evento ni clic temprano.
+  if (META_PIXEL && !window.fbq) {
+    var n = window.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
+    if (!window._fbq) window._fbq = n;
+    n.push = n; n.loaded = true; n.version = '2.0'; n.queue = [];
   }
-  // Herramienta de parámetros de Meta (assets/meta-param-builder.js, pedido de Jhon 27/11): antes de
-  // arrancar el píxel guarda la cookie _fbc cuando la visita llega con ?fbclid de un anuncio (o el
-  // navegador de Instagram/Facebook trae el clic). El píxel lee esa cookie y manda la fbc en cada evento.
+  if (GOOGLE_ADS) {
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+    window.gtag('js', new Date());
+    window.gtag('config', GOOGLE_ADS);
+  }
+
   var pixelStarted = false;
   function startPixel() {
     if (pixelStarted || !META_PIXEL || !window.fbq) return;
@@ -28,26 +30,48 @@
     window.fbq('init', META_PIXEL);
     window.fbq('track', 'PageView');
   }
-  if (META_PIXEL) {
+
+  var metaBooted = false;
+  var adsBooted = false;
+  function bootMeta() {
+    if (metaBooted || !META_PIXEL) return;
+    metaBooted = true;
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://connect.facebook.net/en_US/fbevents.js';
+    document.head.appendChild(s);
+    // Herramienta de parámetros de Meta (assets/meta-param-builder.js): guarda _fbc antes de init.
     var pb = window.clientParamBuilder;
     if (pb && typeof pb.processAndCollectAllParams === 'function') {
-      setTimeout(startPixel, 1500); // si tarda, el píxel arranca igual
+      setTimeout(startPixel, 1500);
       try { Promise.resolve(pb.processAndCollectAllParams(location.href)).then(startPixel, startPixel); } catch (err) { startPixel(); }
     } else {
       startPixel();
     }
   }
-
-  // Etiqueta de Google (gtag.js), solo si ya está cargado el código AW-….
-  if (GOOGLE_ADS) {
-    var g = document.createElement('script'); g.async = true;
+  function bootAds() {
+    if (adsBooted || !GOOGLE_ADS) return;
+    adsBooted = true;
+    var g = document.createElement('script');
+    g.async = true;
     g.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(GOOGLE_ADS);
     document.head.appendChild(g);
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = function () { window.dataLayer.push(arguments); };
-    window.gtag('js', new Date());
-    window.gtag('config', GOOGLE_ADS);
   }
+
+  // Carga las etiquetas externas después de load en ratos libres (escalonadas para no apilar
+  // tareas largas en el hilo principal ni competir con el LCP en móviles).
+  var hasAdClick = /[?&](?:fbclid|gclid|gbraid|wbraid|gad_source)=/i.test(location.search);
+  var idle = window.requestIdleCallback
+    ? function (fn, ms) { window.requestIdleCallback(fn, { timeout: ms }); }
+    : function (fn, ms) { setTimeout(fn, ms); };
+  function scheduleBoot() {
+    idle(function () {
+      bootMeta();
+      idle(bootAds, hasAdClick ? 300 : 1200);
+    }, hasAdClick ? 500 : 1800);
+  }
+  if (document.readyState === 'complete') scheduleBoot();
+  else window.addEventListener('load', scheduleBoot, { once: true });
 
   // Toque en WhatsApp = conversión (una vez por botón cada 2 segundos, para no contar dobles toques).
   var last = 0;
@@ -62,6 +86,7 @@
         window.gtag('event', 'conversion', { send_to: GOOGLE_ADS + '/' + GOOGLE_WA_LABEL, transport_type: 'beacon' });
       }
     } catch (err) {}
+    setTimeout(function () { bootMeta(); bootAds(); }, 0);
   }, true);
 
   // Toque en «🛒 Tienda» / «Tienda online» = evento «clic_tienda» (no es conversión: no cambia lo que optimizan los anuncios).
@@ -72,5 +97,6 @@
     var where = a.getAttribute('data-tienda') || 'boton';
     try { if (window.gtag) window.gtag('event', 'clic_tienda', { ubicacion: where, pagina: location.pathname, transport_type: 'beacon' }); } catch (err) {}
     try { startPixel(); if (window.fbq) window.fbq('trackCustom', 'clic_tienda', { ubicacion: where, pagina: location.pathname }); } catch (err) {}
+    setTimeout(function () { bootMeta(); bootAds(); }, 0);
   }, true);
 })();
