@@ -3,9 +3,14 @@ import path from 'node:path';
 export const textTypes = /\.(?:html|css|js|mjs|json|svg|webmanifest|xml|txt|htaccess)$/;
 const assetEnd = /\.(?:html|css|js|mjs|json|svg|webp|png|jpe?g|ico|woff2|webmanifest|xml|txt)(?:[?#].*)?$/i;
 export function references(text, file) {
-  // Expand the controller's literal prefix concatenations before scanning strings.
-  for (const m of text.matchAll(/const\s+(\w+)\s*=\s*['"]([^'"]+)['"]/g)) {
-    text = text.replace(new RegExp(m[1]+"\\s*\\+\\s*(['\"])([^'\"]+)\\1", 'g'), (_,q,s)=>q+m[2]+s+q);
+  // Expand the controller's literal prefix concatenations in a single O(N) pass.
+  const consts = new Map();
+  for (const m of text.matchAll(/const\s+(\w+)\s*=\s*['"]([^'"]+)['"]/g)) consts.set(m[1], m[2]);
+  if (consts.size) {
+    text = text.replace(/\b(\w+)\s*\+\s*(['"])([^'"]+)\2/g, (full, name, q, s) => {
+      const prefix = consts.get(name);
+      return prefix !== undefined ? q + prefix + s + q : full;
+    });
   }
   const found = new Map();
   const candidates = [...text.matchAll(/"([^"\n]*)"|'([^'\n]*)'|`([^`\n]*)`/g)].map(m=>m[1]??m[2]??m[3]);

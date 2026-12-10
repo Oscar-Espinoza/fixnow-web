@@ -39,15 +39,22 @@ function chromePath() {
 // Runs in the page: returns the issues visible at the current viewport.
 function scan() {
   const out = [];
+  const visCache = new WeakMap();
+  const ancestorVisible = el => {
+    if (!el || el === document.body) return true;
+    const cached = visCache.get(el);
+    if (cached !== undefined) return cached;
+    const cs = getComputedStyle(el);
+    const ok = cs.display !== 'none' && cs.visibility !== 'hidden' && ancestorVisible(el.parentElement);
+    visCache.set(el, ok);
+    return ok;
+  };
   const visible = el => {
     if (el.closest('details:not([open]) > :not(summary), .ghost, .bigword, script, style, svg')) return false;
-    for (let e = el; e && e !== document.body; e = e.parentElement) {
-      const cs = getComputedStyle(e);
-      if (cs.display === 'none' || cs.visibility === 'hidden') return false;
-    }
-    return el.getClientRects().length > 0;
+    return ancestorVisible(el) && el.getClientRects().length > 0;
   };
   const name = el => el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/)[0] : '');
+  const range = document.createRange();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n; (n = walker.nextNode());) {
     const el = n.parentElement;
@@ -55,7 +62,6 @@ function scan() {
     const re = /[^\s]+/g;
     for (let m; (m = re.exec(n.nodeValue));) {
       if (m[0].length < 2) continue;
-      const range = document.createRange();
       range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
       const tops = [...range.getClientRects()].filter(r => r.width > .5).map(r => r.top);
       if (tops.length > 1 && Math.max(...tops) - Math.min(...tops) > 4)
@@ -70,7 +76,6 @@ function scan() {
       if (!visible(n.parentElement)) continue;
       const re = /[^\s]+/g;
       for (let m; (m = re.exec(n.nodeValue));) {
-        const range = document.createRange();
         range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
         const rect = [...range.getClientRects()].find(r => r.width > .5);
         if (!rect) continue;
