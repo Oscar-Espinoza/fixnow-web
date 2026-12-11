@@ -25,6 +25,7 @@ jobs:
           node tools/build.mjs --site https://fixnow.com.ar
           node tools/build.mjs --site https://mediumpurple-pig-827825.hostingersite.com --staging
           node tools/check-build.mjs
+          node tools/check-budget.mjs
       # hPanel shows the host as "ftp://<ip>"; accept it with or without the scheme.
       - name: Normalize FTP host
         env:

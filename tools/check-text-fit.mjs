@@ -11,10 +11,10 @@ import os from 'node:os';
 import {chromium} from 'playwright-core';
 
 const root = path.resolve('dist');
-const pages = ['index.html', 'contacto.html', 'nosotros.html', 'privacidad.html', 'garantia.html', 'cambio-de-pantalla.html', 'cambio-de-bateria.html', 'vidrio-trasero.html', '404.html'];
+const pages = (process.env.PAGES || 'index.html,contacto.html,nosotros.html,privacidad.html,garantia.html,cambio-de-pantalla.html,cambio-de-bateria.html,vidrio-trasero.html,404.html').split(',');
 const fast = process.argv.includes('--fast');
 const widths = [];
-for (let w = 320; w <= 1920; w += fast ? 40 : (w < 1000 ? 5 : 10)) widths.push(w);
+for (let w = 320; w <= 1920; w += fast ? (w < 400 ? 10 : 40) : (w < 1000 ? 5 : 10)) widths.push(w);
 const heights = fast ? [800] : [640, 800, 1000];
 
 const types = {'.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml',

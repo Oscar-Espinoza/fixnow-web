@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# The agent's fast check, run by the shared guardrails Stop hook
+# (~/.config/claude-guardrails/hooks/stop_check.py) with the repo-relative paths of the files just changed.
+# Only the build-side checks run on the touched files; the full pre-push gate in CLAUDE.md stays the final word.
+#
+#   node --check        every touched .js/.mjs file (syntax)
+#   build + check-build + check-budget   when anything under landing/, tools/ or package.json changed (~3 s)
+#   check-text-fit --fast                when HTML, CSS or script.js changed: the short-laptop clipping and
+#                                        word-split sweep (5ff3642, a028bf1), 9 pages x 41 widths (~20 s)
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+build=0 layout=0 code=()
+for f in "$@"; do
+  f=${f#./}
+  case "$f" in
+    landing/assets/phone3d.js) build=1 ;;                       # generated bundle, never hand-edited: not syntax-checked
+    landing/*.html | landing/*.css | landing/script.js) build=1 layout=1; [[ $f == *.js && -f $f ]] && code+=("$f") ;;
+    landing/* | tools/build.mjs | tools/asset-graph.mjs | package.json | pnpm-lock.yaml) build=1; [[ $f == *.js || $f == *.mjs ]] && [[ -f $f ]] && code+=("$f") ;;
+    tools/*.mjs) [[ -f $f ]] && code+=("$f"); [[ $f == tools/check-* ]] && build=1 ;;
+  esac
+done
+
+failed=0
+run() {
+  local label=$1; shift
+  local out
+  if ! out=$("$@" 2>&1); then
+    failed=1
+    printf 'fast-check: %s failed:\n%s\n' "$label" "$(tail -c 4000 <<<"$out")"
+  fi
+}
+
+for f in "${code[@]}"; do run "node --check $f" node --check "$f"; done
+[[ $failed -eq 1 ]] && exit 1
+
+if [[ $build -eq 1 ]]; then
+  [[ -d node_modules ]] || { echo "fast-check: node_modules missing, run pnpm install"; exit 1; }
+  run build node tools/build.mjs --site https://fixnow.com.ar
+  [[ $failed -eq 1 ]] && exit 1
+  run build-staging node tools/build.mjs --site https://mediumpurple-pig-827825.hostingersite.com --staging
+  run check-build node tools/check-build.mjs
+  run check-budget node tools/check-budget.mjs
+  # Text fit needs a browser; skip quietly (fail open) when none is cached.
+  if [[ $layout -eq 1 && $failed -eq 0 ]] && { [[ -n ${CHROME_PATH:-} ]] || compgen -G "$HOME/.cache/ms-playwright/chromium-*/chrome-linux64/chrome" >/dev/null; }; then
+    run "check-text-fit --fast" node tools/check-text-fit.mjs --fast
+  fi
+fi
+
+[[ $failed -eq 0 ]] && echo "fast-check: passed"
+exit $failed
