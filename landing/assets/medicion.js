@@ -7,6 +7,7 @@
   var META_PIXEL = '1643735456136228';     // FIXNOW BELGRANO
   var GOOGLE_ADS = 'AW-806822764';         // cuenta Fix Now Argentina (809-034-3576)
   var GOOGLE_WA_LABEL = 'SbGuCOzG2uUZEOzG3IAD'; // conversión «Click Boton Flotante WhatsApp» (principal, Contactos)
+  var META_PARAM_BUILDER = '/assets/meta-param-builder.js';
 
   var WA = /^(https?:\/\/)?(wa\.me|api\.whatsapp\.com|web\.whatsapp\.com)\b|^whatsapp:/i;
 
@@ -31,6 +32,15 @@
     window.fbq('track', 'PageView');
   }
 
+  function runParamBuilder() {
+    var pb = window.clientParamBuilder;
+    if (pb && typeof pb.processAndCollectAllParams === 'function') {
+      try { Promise.resolve(pb.processAndCollectAllParams(location.href)).then(startPixel, startPixel); } catch (err) { startPixel(); }
+    } else {
+      startPixel();
+    }
+  }
+
   var metaBooted = false;
   var adsBooted = false;
   function bootMeta() {
@@ -40,13 +50,18 @@
     s.async = true;
     s.src = 'https://connect.facebook.net/en_US/fbevents.js';
     document.head.appendChild(s);
-    // Herramienta de parámetros de Meta (assets/meta-param-builder.js): guarda _fbc antes de init.
-    var pb = window.clientParamBuilder;
-    if (pb && typeof pb.processAndCollectAllParams === 'function') {
-      setTimeout(startPixel, 1500);
-      try { Promise.resolve(pb.processAndCollectAllParams(location.href)).then(startPixel, startPixel); } catch (err) { startPixel(); }
+    // Herramienta de parámetros de Meta (assets/meta-param-builder.js): se carga de forma diferida
+    // y guarda _fbc/_fbp antes de inicializar el píxel. Si tarda, el píxel arranca igual a los 1500ms.
+    setTimeout(startPixel, 1500);
+    if (window.clientParamBuilder) {
+      runParamBuilder();
     } else {
-      startPixel();
+      var pbs = document.createElement('script');
+      pbs.async = true;
+      pbs.src = META_PARAM_BUILDER;
+      pbs.onload = runParamBuilder;
+      pbs.onerror = startPixel;
+      document.head.appendChild(pbs);
     }
   }
   function bootAds() {
