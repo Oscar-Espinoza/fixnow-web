@@ -1,4 +1,4 @@
-# FixNow website — instructions for AI assistants (Claude, ChatGPT/Codex)
+# FixNow website
 
 Static landing page for FixNow (Apple repair, CABA). Spanish (es-AR) copy, voseo.
 
@@ -16,4 +16,4 @@ Main WhatsApp (Belgrano): 5491156327284. Branch numbers, addresses and hours app
 `pnpm install && node tools/build.mjs --site https://fixnow.com.ar && node tools/build.mjs --site https://mediumpurple-pig-827825.hostingersite.com --staging && node tools/check-build.mjs && node tools/check-budget.mjs` must pass. For layout/CSS/copy changes also run `node tools/check-text-fit.mjs` (no word may split, no text may overflow, 320–1920 px). `.claude/fast-check <files>` runs the quick version of all of this on touched files (the Stop hook calls it). If you intentionally change a fact that `tools/check-build.mjs` asserts (hours, links, labels), update that assertion too.
 
 ## Deploy
-Every push to `main` goes live: GitHub Actions (`.github/workflows/deploy.yml`) builds the production package (`dist/`, https://fixnow.com.ar) and uploads it over FTP (secrets `FTP_SERVER`/`FTP_USERNAME`/`FTP_PASSWORD` in the GitHub `production` environment; FTP user `u690118305.fixnow.com.ar`) to the Hostinger website that serves fixnow.com.ar (formerly the mediumpurple-pig staging site; there is no separate staging anymore). `dist-staging/` is still built for the local board and the check script.
+Every push to `main` goes live (even a docs-only one redeploys): GitHub Actions (`.github/workflows/deploy.yml`) builds the production package (`dist/`, https://fixnow.com.ar) and uploads it over FTP (secrets `FTP_SERVER`/`FTP_USERNAME`/`FTP_PASSWORD` in the GitHub `production` environment; FTP user `u690118305.fixnow.com.ar`) to the Hostinger website that serves fixnow.com.ar (formerly the mediumpurple-pig staging site; there is no separate staging anymore). `dist-staging/` is still built for the local board and the check script.
