@@ -5,6 +5,9 @@
 // Usage:
 //   node tools/bench.mjs --local [--runs 3] [--screenshots /path/to/dir] [--json /path/to/out.json]
 //   node tools/bench.mjs --url https://fixnow.com.ar [--runs 3] [--json /path/to/out.json]
+//   node tools/bench.mjs --live-http https://fixnow.com.ar/ [--runs 3]
+//   node tools/bench.mjs --psi https://fixnow.com.ar/ [--strategy mobile|desktop|both]
+//     (reads PSI_API_KEY env var or ~/.config/fixnow-psi-key)
 import { createServer } from 'node:http';
 import { execFileSync, spawn } from 'node:child_process';
 import { readFile, readdir, stat, mkdir, writeFile } from 'node:fs/promises';
@@ -24,7 +27,9 @@ const getArg = (k, def) => {
 const runs = Number(getArg('--runs', '3'));
 const targetUrl = getArg('--url', null);
 const liveHttpUrl = getArg('--live-http', null);
-const runLocal = hasFlag('--local') || (!targetUrl && !liveHttpUrl);
+const psiUrl = getArg('--psi', null);
+const psiStrategy = getArg('--strategy', 'both');
+const runLocal = hasFlag('--local') || (!targetUrl && !liveHttpUrl && !psiUrl);
 const screenshotDir = getArg('--screenshots', null);
 const jsonOut = getArg('--json', null);
 const skipBuild = hasFlag('--skip-build');
@@ -458,12 +463,61 @@ async function measureLiveHttp(baseUrl, nRuns) {
   return { origin, htmlRawBytes, mobileCriticalWireBytes: mobileCriticalBytes, assets: perUrl };
 }
 
+async function measurePsi(url, strategyOpt) {
+  let key = process.env.PSI_API_KEY || '';
+  if (!key) {
+    const keyFile = path.join(os.homedir(), '.config/fixnow-psi-key');
+    if (existsSync(keyFile)) key = (await readFile(keyFile, 'utf8')).trim();
+  }
+  const strategies = strategyOpt === 'both' ? ['mobile', 'desktop'] : [strategyOpt];
+  const origin = new URL(url).origin;
+  const results = {};
+  for (const strat of strategies) {
+    const endpoint = new URL('https://www.googleapis.com/pagespeedonline/v5/runPagespeed');
+    endpoint.searchParams.set('url', url);
+    endpoint.searchParams.set('strategy', strat);
+    for (const cat of ['performance', 'accessibility', 'best-practices', 'seo']) {
+      endpoint.searchParams.append('category', cat);
+    }
+    if (key) endpoint.searchParams.set('key', key);
+    const resp = await fetch(endpoint);
+    const data = await resp.json();
+    if (data.error) throw new Error(`PSI API (${strat}): ${data.error.message}`);
+    const lhr = data.lighthouseResult, a = lhr.audits, c = lhr.categories;
+    const reqs = a['network-requests']?.details?.items || [];
+    let firstPartyTransfer = 0, thirdPartyTransfer = 0;
+    for (const r of reqs) {
+      if (r.url?.startsWith(origin)) firstPartyTransfer += r.transferSize || 0;
+      else thirdPartyTransfer += r.transferSize || 0;
+    }
+    results[strat] = {
+      scores: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round((v.score || 0) * 100)])),
+      fcpMs: Math.round(a['first-contentful-paint']?.numericValue || 0),
+      lcpMs: Math.round(a['largest-contentful-paint']?.numericValue || 0),
+      tbtMs: Math.round(a['total-blocking-time']?.numericValue || 0),
+      cls: Number((a['cumulative-layout-shift']?.numericValue || 0).toFixed(4)),
+      siMs: Math.round(a['speed-index']?.numericValue || 0),
+      totalTransfer: Math.round(a['total-byte-weight']?.numericValue || 0),
+      firstPartyTransfer,
+      thirdPartyTransfer,
+      requestCount: reqs.length,
+      longTasks: (a['long-tasks']?.details?.items || []).slice(0, 6).map(t => ({
+        durationMs: Math.round(t.duration),
+        url: t.url,
+      })),
+    };
+  }
+  return results;
+}
+
 const report = {
   timestamp: new Date().toISOString(),
-  target: liveHttpUrl || (runLocal ? 'local' : targetUrl),
+  target: psiUrl || liveHttpUrl || (runLocal ? 'local' : targetUrl),
 };
 
-if (liveHttpUrl) {
+if (psiUrl) {
+  report.psi = await measurePsi(psiUrl, psiStrategy);
+} else if (liveHttpUrl) {
   report.liveHttp = await measureLiveHttp(liveHttpUrl, runs);
 } else if (runLocal) {
   if (!skipBuild) {
@@ -493,6 +547,18 @@ if (jsonOut) {
 
 const fmtKB = b => `${(b / 1024).toFixed(1)} KB`;
 console.log(`\n=== Benchmark (${report.target}) ===`);
+if (report.psi) {
+  for (const [strat, r] of Object.entries(report.psi)) {
+    const s = r.scores;
+    console.log(`Live PageSpeed Insights (${strat}):`);
+    console.log(`  Scores: Perf ${s.performance} | A11y ${s.accessibility} | Best ${s['best-practices']} | SEO ${s.seo}`);
+    console.log(`  FCP: ${r.fcpMs}ms | LCP: ${r.lcpMs}ms | TBT: ${r.tbtMs}ms | CLS: ${r.cls} | SI: ${r.siMs}ms`);
+    console.log(`  Transfer: ${fmtKB(r.totalTransfer)} total (1st-party ${fmtKB(r.firstPartyTransfer)}, 3rd-party ${fmtKB(r.thirdPartyTransfer)}, ${r.requestCount} reqs)`);
+    if (r.longTasks.length) {
+      console.log(`  Long tasks: ${r.longTasks.map(t => `${t.durationMs}ms ${t.url.split('?')[0]}`).join(' | ')}`);
+    }
+  }
+}
 if (report.liveHttp) {
   const lh = report.liveHttp;
   console.log(`Live HTTP/2 (${lh.origin}) — HTML raw ${fmtKB(lh.htmlRawBytes)}, mobile critical wire ${fmtKB(lh.mobileCriticalWireBytes)}`);
